@@ -10,6 +10,7 @@ import Database from 'better-sqlite3';
 import { v4 as uuidv4 } from 'uuid';
 import { logInfo, logError } from '@packages/utils/logger.js';
 import { normalizeTenantContext } from '@packages/core-logic/tenantRegistry.js';
+import { ensureColumn } from '@packages/core-logic/sqliteColumns.js';
 
 const router = Router();
 const db = new Database(process.env.DATABASE_PATH || 'data/cean.db');
@@ -28,7 +29,12 @@ function initializeTables() {
         timestamp INTEGER NOT NULL,
         created_at TEXT NOT NULL
       );
-      
+    `);
+    // a table from before tenant_id: add the column before the index that uses it (see sqliteColumns.ts)
+    if (ensureColumn(db, 'cean_chat_history', 'tenant_id', "TEXT NOT NULL DEFAULT 'system'")) {
+      logInfo('CEAN Routes', 'Added the missing tenant_id column to cean_chat_history');
+    }
+    db.exec(`
       CREATE INDEX IF NOT EXISTS idx_tenant_id ON cean_chat_history(tenant_id);
       CREATE INDEX IF NOT EXISTS idx_session_id ON cean_chat_history(session_id);
       CREATE INDEX IF NOT EXISTS idx_role ON cean_chat_history(role);

@@ -136,6 +136,15 @@ async function getDb(): Promise<Database.Database | null> {
       reason TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+  `);
+  // A table from before tenant_id keeps its old shape; add the column before the indexes
+  // (same fix as packages/core-logic/auditLog.ts, kept self-contained in this older tree).
+  const auditColumns = db.prepare(`SELECT name FROM pragma_table_info('audit_log')`).all() as Array<{ name: string }>;
+  if (auditColumns.length > 0 && !auditColumns.some((c) => c.name === 'tenant_id')) {
+    db.exec(`ALTER TABLE audit_log ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'`);
+    logInfo('AuditLog', 'Added the missing tenant_id column to audit_log');
+  }
+  db.exec(`
     CREATE INDEX IF NOT EXISTS idx_audit_agent ON audit_log(agent_name);
     CREATE INDEX IF NOT EXISTS idx_audit_tenant ON audit_log(tenant_id);
     CREATE INDEX IF NOT EXISTS idx_audit_result ON audit_log(result);

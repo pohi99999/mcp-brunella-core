@@ -10,6 +10,7 @@
 
 import type Database from 'better-sqlite3';
 import { logError, logInfo } from '@packages/utils/logger.js';
+import { ensureColumn } from './sqliteColumns.js';
 
 // ============================================================================
 // TYPES
@@ -136,6 +137,14 @@ async function getDb(): Promise<Database.Database | null> {
       reason TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+  `);
+  // A table created before tenant_id existed keeps its old shape (CREATE TABLE IF NOT EXISTS does not change
+  // it), and then the tenant index and every insert fail. Add the column before the indexes; the old rows get
+  // the same default a new table has.
+  if (ensureColumn(db, 'audit_log', 'tenant_id', "TEXT NOT NULL DEFAULT 'system'")) {
+    logInfo('AuditLog', 'Added the missing tenant_id column to audit_log');
+  }
+  db.exec(`
     CREATE INDEX IF NOT EXISTS idx_audit_agent ON audit_log(agent_name);
     CREATE INDEX IF NOT EXISTS idx_audit_tenant ON audit_log(tenant_id);
     CREATE INDEX IF NOT EXISTS idx_audit_result ON audit_log(result);
